@@ -13,7 +13,8 @@ const db = mysql.createPool({
   password: process.env.DB_PASSWORD || 'senha_super_segura',
   database: process.env.DB_NAME || 'pedras_preciosas',
   waitForConnections: true,
-  connectionLimit: 10
+  connectionLimit: 10,
+  allowPublicKeyRetrieval: true
 });
 
 function initDB() {

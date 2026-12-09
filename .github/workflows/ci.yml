@@ -94,11 +94,12 @@ jobs:
             --selector=app.kubernetes.io/component=controller \
             --timeout=180s
 
-      - name: Construir imagens Docker dentro do Minikube
+      - name: Construir imagens Docker e carregar no Minikube
         run: |
-          eval $(minikube docker-env)
           docker build -t stonepedia-backend:latest ./backend
           docker build -t stonepedia-frontend:latest ./frontend
+          minikube image load stonepedia-backend:latest
+          minikube image load stonepedia-frontend:latest
 
       - name: Aplicar manifestos Kubernetes (3 pods front, 1 back, 1 MySQL, Ingress)
         run: |
