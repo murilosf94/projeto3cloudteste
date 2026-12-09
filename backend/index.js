@@ -1,5 +1,6 @@
 const express = require('express');
 const mysql = require('mysql2');
+const { validarGema, formatarGema, validarId } = require('./gemaValidator');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -15,7 +16,6 @@ const db = mysql.createPool({
   connectionLimit: 10
 });
 
-// Inicializa a tabela e os dados padrão quando o banco estiver pronto
 function initDB() {
   db.query(
     "CREATE TABLE IF NOT EXISTS gemas (id INT AUTO_INCREMENT PRIMARY KEY, nome VARCHAR(50), cor VARCHAR(50));",
@@ -33,12 +33,10 @@ function initDB() {
   );
 }
 
-// Rota de saúde (útil para o Kubernetes saber se a API está viva)
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
-// ROTA GET: Listar via JSON
 app.get('/gemas', (req, res) => {
   db.query('SELECT * FROM gemas', (err, results) => {
     if (err) return res.status(500).send('Erro no banco de dados.');
@@ -46,21 +44,24 @@ app.get('/gemas', (req, res) => {
   });
 });
 
-// ROTA POST: Inserir nova gema
 app.post('/gemas', (req, res) => {
   const { nome, cor } = req.body;
-  if (!nome || !cor) {
-    return res.status(400).send('Nome e cor são obrigatórios.');
+  const validacao = validarGema(nome, cor);
+  if (!validacao.valido) {
+    return res.status(400).send(validacao.erro);
   }
-  db.query('INSERT INTO gemas (nome, cor) VALUES (?, ?)', [nome, cor], (err) => {
+  const gema = formatarGema(nome, cor);
+  db.query('INSERT INTO gemas (nome, cor) VALUES (?, ?)', [gema.nome, gema.cor], (err) => {
     if (err) return res.status(500).send('Erro ao inserir.');
     res.status(201).send('Gema inserida com sucesso!');
   });
 });
 
-// ROTA DELETE: Deletar gema pelo ID
 app.delete('/gemas/:id', (req, res) => {
   const { id } = req.params;
+  if (!validarId(id)) {
+    return res.status(400).send('ID inválido.');
+  }
   db.query('DELETE FROM gemas WHERE id = ?', [id], (err) => {
     if (err) return res.status(500).send('Erro ao deletar.');
     res.status(200).send('Gema deletada com sucesso!');
