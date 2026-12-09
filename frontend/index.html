@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <title>StonePedia</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; color: #333; text-align: center; padding: 20px; }
+    h1 { color: #2c3e50; }
+    .container { width: 60%; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); margin-bottom: 20px; }
+    input, button { padding: 10px; margin: 5px; border-radius: 4px; border: 1px solid #ddd; }
+    button { background-color: #3498db; color: white; border: none; cursor: pointer; }
+    button.delete-btn { background-color: #e74c3c; padding: 5px 10px; }
+    table { margin: 0 auto; border-collapse: collapse; width: 100%; }
+    th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+    th { background-color: #3498db; color: white; text-transform: uppercase; }
+  </style>
+</head>
+<body>
+  <h1>StonePedia</h1>
+
+  <div class="container">
+    <h3>Adicionar Nova Gema</h3>
+    <form onsubmit="adicionarGema(event)">
+      <input type="text" id="nome" placeholder="Nome da Gema" required>
+      <input type="text" id="cor" placeholder="Cor" required>
+      <button type="submit">Inserir</button>
+    </form>
+  </div>
+
+  <div class="container">
+    <table>
+      <thead>
+        <tr><th>ID</th><th>Nome da Gema</th><th>Cor Predominante</th><th>Ações</th></tr>
+      </thead>
+      <tbody id="tabela-gemas">
+        <tr><td colspan="4">Carregando gemas...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    async function carregarGemas() {
+      const res = await fetch('/gemas');
+      const gemas = await res.json();
+      const tbody = document.getElementById('tabela-gemas');
+      tbody.innerHTML = '';
+
+      gemas.forEach(gema => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${gema.id}</td>
+          <td><strong>${gema.nome}</strong></td>
+          <td>${gema.cor}</td>
+          <td><button class="delete-btn" onclick="deletarGema(${gema.id})">Excluir</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function adicionarGema(event) {
+      event.preventDefault();
+      const nome = document.getElementById('nome').value;
+      const cor = document.getElementById('cor').value;
+
+      await fetch('/gemas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome, cor })
+      });
+
+      document.getElementById('nome').value = '';
+      document.getElementById('cor').value = '';
+      carregarGemas();
+    }
+
+    async function deletarGema(id) {
+      if (confirm('Tem certeza que deseja excluir esta gema?')) {
+        await fetch('/gemas/' + id, { method: 'DELETE' });
+        carregarGemas();
+      }
+    }
+
+    carregarGemas();
+  </script>
+</body>
+</html>
