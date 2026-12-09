@@ -1,0 +1,131 @@
+name: CI - StonePedia (Minikube + Testes)
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  unit-tests:
+    name: Testes Unitários (7 testes)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependências do back-end
+        working-directory: backend
+        run: npm install
+
+      - name: Executar testes unitários
+        working-directory: backend
+        run: npm run test:unit
+
+  integration-tests:
+    name: Testes de Integração (3 testes)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_super_seguro
+          MYSQL_DATABASE: pedras_preciosas
+          MYSQL_USER: api_user
+          MYSQL_PASSWORD: senha_super_segura
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -proot_super_seguro"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependências do back-end
+        working-directory: backend
+        run: npm install
+
+      - name: Executar testes de integração (API + MySQL)
+        working-directory: backend
+        env:
+          DB_HOST: 127.0.0.1
+          DB_USER: api_user
+          DB_PASSWORD: senha_super_segura
+          DB_NAME: pedras_preciosas
+        run: npm run test:integration
+
+  e2e-tests:
+    name: Testes E2E no Minikube (2 testes)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar e iniciar Minikube com NGINX Ingress
+        run: |
+          curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+          sudo install minikube-linux-amd64 /usr/local/bin/minikube
+          minikube start --driver=docker --wait=all
+          minikube addons enable ingress
+
+      - name: Aguardar NGINX Ingress Controller ficar pronto
+        run: |
+          kubectl wait --namespace ingress-nginx \
+            --for=condition=ready pod \
+            --selector=app.kubernetes.io/component=controller \
+            --timeout=180s
+
+      - name: Construir imagens Docker dentro do Minikube
+        run: |
+          eval $(minikube docker-env)
+          docker build -t stonepedia-backend:latest ./backend
+          docker build -t stonepedia-frontend:latest ./frontend
+
+      - name: Aplicar manifestos Kubernetes (3 pods front, 1 back, 1 MySQL, Ingress)
+        run: |
+          kubectl apply -f k8s/
+          kubectl rollout status deployment/mysql --timeout=180s
+          kubectl rollout status deployment/backend --timeout=180s
+          kubectl rollout status deployment/frontend --timeout=180s
+          kubectl get pods
+          kubectl get ingress
+
+      - name: Aguardar StonePedia responder via Ingress
+        run: |
+          MINIKUBE_IP=$(minikube ip)
+          echo "Testando acesso em http://$MINIKUBE_IP"
+          for i in $(seq 1 36); do
+            if curl -sf "http://$MINIKUBE_IP/gemas" | grep -q "Rubi"; then
+              echo "API e MySQL prontos via Ingress!"
+              break
+            fi
+            echo "Aguardando inicialização... ($i/36)"
+            sleep 5
+          done
+          curl -sf "http://$MINIKUBE_IP/" | grep -q "StonePedia"
+
+      - name: Instalar Playwright e rodar testes E2E
+        working-directory: e2e
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+          BASE_URL="http://$(minikube ip)" npm run test:e2e
